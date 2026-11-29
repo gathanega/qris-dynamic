@@ -1,0 +1,13 @@
+node_modules/
+data/
+*.log
+.env
+.env.*
+!.env.example
+config.json
+out.txt
+err.txt
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

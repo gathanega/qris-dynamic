@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>qris-dynamic demo</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --text: #111318;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --accent: #111318;
+    --accent-text: #ffffff;
+    --ok: #16a34a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0c0d10;
+      --card: #14161b;
+      --text: #f4f5f7;
+      --muted: #9aa1ac;
+      --line: #24262d;
+      --accent: #f4f5f7;
+      --accent-text: #0c0d10;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 32px 16px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { width: 100%; max-width: 420px; }
+  .brand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .brand b { font-size: 15px; letter-spacing: -0.01em; }
+  .brand span { font-size: 12px; color: var(--muted); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 22px;
+    box-shadow: 0 12px 40px rgb(0 0 0 / 6%);
+  }
+  h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+  .sub { margin: 6px 0 20px; font-size: 13px; color: var(--muted); }
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+  input {
+    width: 100%;
+    padding: 12px 14px;
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button {
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--accent-text);
+    background: var(--accent);
+    border: 0;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.6; cursor: default; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .qr {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px dashed var(--line);
+    text-align: center;
+  }
+  .qr img, .qr svg { width: 220px; height: 220px; display: block; margin: 0 auto; }
+  .total { margin: 14px 0 2px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .meta { font-size: 12px; color: var(--muted); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin-bottom: 10px; padding: 4px 10px;
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--muted); border: 1px solid var(--line); border-radius: 999px;
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+  .dot.paid { background: var(--ok); }
+  .hidden { display: none; }
+  .err { margin-top: 12px; font-size: 13px; color: #dc2626; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  footer { margin-top: 16px; font-size: 11px; line-height: 1.6; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <b>qris-dynamic</b>
+    <span id="merchant">demo</span>
+  </div>
+
+  <main class="card">
+    <div id="view-form">
+      <h1>Create an invoice</h1>
+      <p class="sub">The amount gets a unique code so every pending bill is different.</p>
+      <label for="amount">Amount (IDR)</label>
+      <input id="amount" type="number" min="1" step="1" value="25000" inputmode="numeric" />
+      <button id="create">Generate QRIS</button>
+      <p class="err hidden" id="error"></p>
+    </div>
+
+    <div id="view-qr" class="hidden">
+      <div class="badge"><span class="dot" id="dot"></span><span id="state">pending</span></div>
+      <div class="qr">
+        <div id="qr-slot"></div>
+        <p class="total" id="total"></p>
+        <p class="meta" id="meta"></p>
+      </div>
+      <div class="row">
+        <button class="ghost" id="again">New invoice</button>
+        <button class="ghost hidden" id="simulate">Simulate paid</button>
+      </div>
+    </div>
+  </main>
+
+  <footer>Demo only. Use your own QRIS payload, keep secrets on the server, and never publish transaction data.</footer>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id)
+  const rp = (value) => "Rp" + Number(value).toLocaleString("id-ID")
+  let current = null
+  let timer = null
+
+  async function api(path, options) {
+    const response = await fetch(path, {
+      headers: { "content-type": "application/json" },
+      ...options,
+    })
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || body.success === false) throw new Error(body.error || "Request failed")
+    return body.data
+  }
+
+  async function init() {
+    try {
+      const merchant = await api("/api/merchant")
+      if (merchant) $("merchant").textContent = merchant.merchantName || "demo"
+    } catch {}
+  }
+
+  function render(tx) {
+    current = tx
+    $("view-form").classList.add("hidden")
+    $("view-qr").classList.remove("hidden")
+    $("qr-slot").innerHTML = tx.qr_svg || '<img alt="QRIS" src="/api/qris/' + tx.token + '/image.png" />'
+    $("total").textContent = rp(tx.amount)
+    $("state").textContent = tx.status
+    $("dot").classList.toggle("paid", tx.status === "paid")
+    $("meta").textContent =
+      "Unique code " + tx.unique_code + " · expires in " + Math.floor(tx.expires_in_seconds / 60) + " min"
+    $("simulate").classList.toggle("hidden", !tx.simulate || tx.status !== "pending")
+    if (tx.status === "pending") poll(tx.token)
+  }
+
+  function poll(token) {
+    clearInterval(timer)
+    timer = setInterval(async () => {
+      try {
+        const status = await api("/api/qris/" + token)
+        if (status.status !== "pending") {
+          clearInterval(timer)
+          const tx = await api("/api/qris/" + token)
+          render({ ...tx, ...status.data, status: status.status, simulate: current?.simulate })
+          $("meta").textContent = "Payment received · unique code " + status.data.unique_code
+        }
+      } catch {}
+    }, 4000)
+  }
+
+  $("create").onclick = async () => {
+    const amount = Number($("amount").value)
+    $("error").classList.add("hidden")
+    if (!Number.isInteger(amount) || amount < 1) {
+      $("error").textContent = "Enter a whole number above zero."
+      $("error").classList.remove("hidden")
+      return
+    }
+    try {
+      render(await api("/api/qris/create", { method: "POST", body: JSON.stringify({ amount }) }))
+    } catch (error) {
+      $("error").textContent = error.message
+      $("error").classList.remove("hidden")
+    }
+  }
+
+  $("again").onclick = () => {
+    clearInterval(timer)
+    $("view-qr").classList.add("hidden")
+    $("view-form").classList.remove("hidden")
+  }
+
+  $("simulate").onclick = async () => {
+    if (!current) return
+    try {
+      const tx = await api("/api/qris/" + current.token + "/simulate", { method: "POST" })
+      clearInterval(timer)
+      render(tx)
+      $("meta").textContent = "Simulated payment · unique code " + tx.unique_code
+    } catch (error) {
+      $("error").textContent = error.message
+      $("error").classList.remove("hidden")
+    }
+  }
+
+  init()
+</script>
+</body>
+</html>

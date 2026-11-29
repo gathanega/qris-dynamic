@@ -1,0 +1,42 @@
+{
+  "name": "qris-dynamic",
+  "version": "1.0.0",
+  "description": "Turn a merchant-owned static QRIS payload into dynamic invoices and match incoming payment notifications.",
+  "keywords": [
+    "qris",
+    "qris-dinamis",
+    "qris-dynamic",
+    "emvco",
+    "qr-code",
+    "payment",
+    "indonesia",
+    "webhook",
+    "discord"
+  ],
+  "license": "MIT",
+  "author": "Gathan Ega Fyandika",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./emvco": "./src/emvco.js",
+    "./service": "./src/service.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "example": "node examples/basic.js",
+    "example:server": "node examples/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}
