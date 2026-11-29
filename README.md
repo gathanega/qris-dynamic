@@ -37,7 +37,7 @@ It can be used as a library or as a minimal HTTP demo server. It does **not** re
 ## Install
 
 ```bash
-npm install qris-dynamic
+npm install github:gathanega/qris-dynamic
 ```
 
 Or clone the repository:
